@@ -136,4 +136,9 @@ Preset.<Id>와 Band.<Id>.*의 Id는 모델(PresetCatalog, BrainwaveBand)의 Id�
   <data name="Updates.AvailablePick" xml:space="preserve"><value>Version {0} is available. Pick it below to install it.</value></data>
   <data name="Updates.AvailableNotDownloaded" xml:space="preserve"><value>Version {0} is available, but the download didn't finish. Try again later.</value></data>
   <data name="Updates.SaveFailed" xml:space="preserve"><value>Couldn't save the setting. {0}</value></data>
+  <data name="Settings.Output" xml:space="preserve"><value>Output device</value></data>
+  <data name="Settings.DefaultOutput" xml:space="preserve"><value>Windows default</value></data>
+  <data name="Settings.OutputUnavailable" xml:space="preserve"><value>Selected device unavailable</value></data>
+  <data name="Settings.DeviceName" xml:space="preserve"><value>{0}</value></data>
+  <data name="Settings.PlaybackFailed" xml:space="preserve"><value>Could not start playback. Check the device connection or choose another output under Settings > General > Output device.</value></data>
 </root>

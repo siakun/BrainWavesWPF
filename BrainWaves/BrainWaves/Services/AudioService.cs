@@ -46,6 +46,7 @@ namespace BrainWaves.Services
 
         private AudioService()
         {
+            _sound.Stopped += () => IsPlaying = false;
             _masterVolume = ClampLevel(_settings.Current.MasterVolume);
             _saveTimer = new DispatcherTimer { Interval = SaveDelay };
             _saveTimer.Tick += (_, _) => SaveMasterVolume();
@@ -117,19 +118,31 @@ namespace BrainWaves.Services
             private set => SetProperty(ref _isPlaying, value);
         }
 
+        internal event Action? PlaybackFailed;
+
         public void Play()
         {
-            if (IsPlaying) return;
+            if (!IsPlaying) StartPlayback();
+        }
 
+        internal void SwitchOutput()
+        {
+            if (IsPlaying) StartPlayback();
+        }
+
+        private void StartPlayback()
+        {
             try
             {
-                _sound.Play();
+                _sound.Play(_settings.Current.OutputDeviceId);
                 IsPlaying = true;
             }
             catch (Exception ex)
             {
                 // 출력 장치가 없거나 쓸 수 없으면 재생하지 않은 상태로 남긴다. 열다 만 장치는 BinauralPlayer가 닫는다.
+                IsPlaying = false;
                 Debug.WriteLine($"[AudioService] Failed to start playback: {ex.Message}");
+                PlaybackFailed?.Invoke();
             }
         }
 

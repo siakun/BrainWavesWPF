@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics;
 using System.Threading;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
 namespace BrainWaves.Audio
@@ -13,7 +14,7 @@ namespace BrainWaves.Audio
     // 장치는 소리가 다 줄어 스트림이 끝난 뒤 스스로 멈추면 닫는다. 멈춘 동안에도 무음을 흘려보내며 장치를 계속 돌리면
     // 다시 재생할 때 장치를 열 필요가 없지만, 소리가 없어도 재생 중인 스트림이 있으면 Windows가 오디오 사용 중으로 보고
     // 절전 진입을 막을 수 있어 그 방법은 쓰지 않는다.
-    // WaveOutEvent는 자기를 만든 스레드의 SynchronizationContext로 PlaybackStopped를 보내므로,
+    // NAudio 출력 장치는 자기를 만든 스레드의 SynchronizationContext로 PlaybackStopped를 보내므로,
     // UI 스레드에서 연 장치의 정리도 UI 스레드에서 돌아 잠금 없이 필드를 바꾼다.
     internal sealed class BinauralPlayer : IDisposable
     {
@@ -25,7 +26,9 @@ namespace BrainWaves.Audio
         private double _leftGain = 0.5;
         private double _rightGain = 0.5;
         private double _masterVolume = 0.5;
-        private WaveOutEvent? _output;
+        private IWavePlayer? _output;
+        private string? _deviceId;
+        public event Action? Stopped;
         private BinauralBeatProvider? _provider;
 
         public void SetFrequencies(double left, double right)
@@ -50,10 +53,11 @@ namespace BrainWaves.Audio
             ApplyLevels();
         }
 
-        public void Play()
+        public void Play(string? deviceId)
         {
             // 소리를 줄이는 중이면 같은 장치에서 다시 키운다.
-            if (_provider?.FadeIn() == true) return;
+            if (_deviceId == deviceId && _provider?.FadeIn() == true) return;
+            _provider?.FadeOut();
 
             // 스트림을 이미 끝낸 장치는 남은 버퍼를 다 들려준 뒤 스스로 멈추고 닫힌다.
             // 여기서 닫으면 아직 들리는 중인 페이드의 끝이 잘리므로 놓아 두고 새 장치를 연다.
@@ -62,7 +66,7 @@ namespace BrainWaves.Audio
 
             var provider = new BinauralBeatProvider(
                 _leftFrequency, _rightFrequency, _leftGain * _masterVolume, _rightGain * _masterVolume);
-            var output = new WaveOutEvent { DesiredLatency = OutputLatency };
+            var output = OpenOutput(deviceId);
             output.PlaybackStopped += (_, _) => OnPlaybackStopped(output);
             try
             {
@@ -77,6 +81,16 @@ namespace BrainWaves.Audio
 
             _provider = provider;
             _output = output;
+            _deviceId = deviceId;
+        }
+
+        private static IWavePlayer OpenOutput(string? deviceId)
+        {
+            if (deviceId is null) return new WaveOutEvent { DesiredLatency = OutputLatency };
+
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDevice(deviceId);
+            return new WasapiOut(device, AudioClientShareMode.Shared, true, OutputLatency);
         }
 
         public void Stop() => _provider?.FadeOut();
@@ -105,12 +119,13 @@ namespace BrainWaves.Audio
         private void ApplyLevels() => _provider?.SetLevels(_leftGain * _masterVolume, _rightGain * _masterVolume);
 
         // 소리를 다 줄여 스트림이 끝났거나 장치에 문제가 생겨 멈춘 장치를 닫는다. 그 사이 새로 연 장치는 건드리지 않는다.
-        private void OnPlaybackStopped(WaveOutEvent output)
+        private void OnPlaybackStopped(IWavePlayer output)
         {
             if (ReferenceEquals(_output, output))
             {
                 _output = null;
                 _provider = null;
+                Stopped?.Invoke();
             }
             output.Dispose();
         }

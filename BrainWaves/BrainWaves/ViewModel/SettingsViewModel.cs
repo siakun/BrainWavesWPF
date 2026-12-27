@@ -11,6 +11,7 @@ using BrainWaves.Model;
 using BrainWaves.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NAudio.CoreAudioApi;
 
 namespace BrainWaves.ViewModel
 {
@@ -19,6 +20,62 @@ namespace BrainWaves.ViewModel
         private readonly SettingsStore _settings = SettingsStore.Instance;
 
         public UpdatesViewModel Updates { get; } = UpdatesViewModel.Instance;
+
+        public sealed record OutputOption(string? Id, string? DeviceName)
+        {
+            public LocalizedText Name => Id is null ? new("Settings.DefaultOutput")
+                : DeviceName is null ? new("Settings.OutputUnavailable")
+                : new("Settings.DeviceName", DeviceName);
+        }
+
+        public IReadOnlyList<OutputOption> Outputs { get; private set; } = [];
+
+        public OutputOption SelectedOutput
+        {
+            get => Outputs.First(option => option.Id == _settings.Current.OutputDeviceId);
+            set
+            {
+                if (value is null || value.Id == _settings.Current.OutputDeviceId) return;
+                SaveSetting(settings => settings with { OutputDeviceId = value.Id });
+                if (_settings.Current.OutputDeviceId == value.Id) AudioService.Instance.SwitchOutput();
+            }
+        }
+
+        public void RefreshOutputs()
+        {
+            var options = new List<OutputOption> { new(null, null) };
+            try
+            {
+                using var enumerator = new MMDeviceEnumerator();
+                foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+                {
+                    using (device)
+                    {
+                        try
+                        {
+                            options.Add(new(device.ID, device.FriendlyName));
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine($"[Settings] Failed to read output: {ex.Message}");
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Settings] Failed to enumerate outputs: {ex.Message}");
+            }
+
+            var selected = _settings.Current.OutputDeviceId;
+            if (!options.Any(option => option.Id == selected))
+                options.Add(new(selected, null));
+
+            if (Outputs.SequenceEqual(options)) return;
+            Outputs = options;
+            OnPropertyChanged(nameof(Outputs));
+            OnPropertyChanged(nameof(SelectedOutput));
+        }
 
         public IReadOnlyList<LanguageOption> Languages => Localizer.Languages;
 
@@ -75,6 +132,7 @@ namespace BrainWaves.ViewModel
 
         public SettingsViewModel()
         {
+            RefreshOutputs();
             // 디자이너가 화면을 그릴 때마다 GitHub에 요청하지 않게 한다.
             if (DesignerProperties.GetIsInDesignMode(new DependencyObject())) return;
 

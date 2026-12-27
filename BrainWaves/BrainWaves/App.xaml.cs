@@ -18,6 +18,10 @@ namespace BrainWaves
             // 정상 종료 경로(OnExit)를 타도록 UI 스레드에서 Shutdown을 부른다.
             AppUpdates.Service.RestartRequested += (_, _) => Dispatcher.BeginInvoke(() => Shutdown());
 
+            AudioService.Instance.PlaybackFailed += () =>
+                MessageBox.Show(Localization.Localizer.Instance.Get("Settings.PlaybackFailed"),
+                    "BrainWaves", MessageBoxButton.OK, MessageBoxImage.Warning);
+
             var window = new MainWindow();
 
             // 업데이트 확인은 창을 그린 뒤에 시작해 첫 화면이 네트워크를 기다리지 않게 한다.
